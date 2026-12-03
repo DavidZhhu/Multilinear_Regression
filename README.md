@@ -28,7 +28,9 @@ While `data/raw/` is read-only, Git cannot rewrite anything in it; if a checkout
 | `data/raw/` | Original Kaggle CSV, unchanged and checksum-verified on load; provenance in `data/README.md` |
 | `data/processed/` | Output of the scripted cleaning step (not committed) |
 | `src/config.py` | Paths, the raw-data checksum and the base random seed |
-| `src/data.py` | `load_diamonds()`; `venv/bin/python -m src.data` (from the repo root) prints a preview |
+| `src/data.py` | `load_diamonds()`; `venv/bin/python -m src.data` (from the repo root) prints the data's shape |
+| `src/terms.py` | The 18 candidate model terms; `venv/bin/python -m src.terms` prints and checks them |
+| `ANALYSIS_PLAN.md` | Cleaning rules, samples, target, candidate terms and tests, fixed before exploring the data |
 | `notebooks/` | Analysis notebooks |
 | `outputs/` | Figures, tables and fitted objects (not committed) |
 | `DECISIONS.md` | Log of modelling decisions made after looking at validation results |
