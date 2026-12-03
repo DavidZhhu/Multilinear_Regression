@@ -34,4 +34,4 @@ def load_diamonds() -> pd.DataFrame:
 
 
 if __name__ == "__main__":
-    print(load_diamonds().head())
+    print(load_diamonds().shape)
