@@ -21,16 +21,28 @@ chmod 444 data/raw/diamonds.csv && chmod 555 data/raw
 
 While `data/raw/` is read-only, Git cannot rewrite anything in it; if a checkout ever needs to, run `chmod u+w data/raw` first and restore 555 afterwards.
 
+## Running
+
+From the repo root:
+
+```bash
+venv/bin/python -m src.clean
+```
+
+This flags every raw row and writes `data/processed/diamonds_flagged.csv` and `reports/data_audit.md`. It stops before writing anything if a count differs from the plan's counts (`PLANNED_COUNTS` in `src/clean.py`, copied from `ANALYSIS_PLAN.md`). Later steps read the flagged rows with `load_flagged()` from `src/data.py`.
+
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `data/raw/` | Original Kaggle CSV, unchanged and checksum-verified on load; provenance in `data/README.md` |
-| `data/processed/` | Output of the scripted cleaning step (not committed) |
+| `data/processed/` | Every raw row with its quality flags, written by `src/clean.py` (not committed) |
 | `src/config.py` | Paths, the raw-data checksum and the base random seed |
-| `src/data.py` | `load_diamonds()`; `venv/bin/python -m src.data` (from the repo root) prints the data's shape |
+| `src/data.py` | `load_diamonds()` for the raw data and `load_flagged()` for the cleaning step's output; `venv/bin/python -m src.data` prints the raw data's shape |
+| `src/clean.py` | Cleaning rules, cleaning versions, extreme-value cut-offs and the data audit |
 | `src/terms.py` | The 18 candidate model terms; `venv/bin/python -m src.terms` prints and checks them |
 | `ANALYSIS_PLAN.md` | Cleaning rules, samples, target, candidate terms and tests, fixed before exploring the data |
+| `reports/` | Generated reports that are committed: `data_audit.md` |
 | `notebooks/` | Analysis notebooks |
 | `outputs/` | Figures, tables and fitted objects (not committed) |
 | `DECISIONS.md` | Log of modelling decisions made after looking at validation results |

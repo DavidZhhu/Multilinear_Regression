@@ -1,8 +1,8 @@
 # Analysis plan
 
-Fixed on 3 December 2026, before any exploration of how price relates to the predictors. No check run so far relates price to the predictors: the only checks are the data-quality counts in section 2.
+Fixed on 3 December 2026, before any exploration of how price relates to the predictors. No check run so far relates price to the predictors. Everything examined on the full data is listed here: the data-quality checks in section 2, the audit in [reports/data_audit.md](reports/data_audit.md), which summarises columns one at a time and compares predictors with each other, and the correlation between log carat and log volume in section 5. Price enters them only through the positivity check, the duplicate comparisons and its own distribution.
 
-Decisions made after this point go in [DECISIONS.md](DECISIONS.md), as section 9 describes. Section numbers in brackets refer to the project guide.
+Decisions made after this point go in [DECISIONS.md](DECISIONS.md), as section 9 describes. Amendments made before the split are listed in section 10. Section numbers in brackets refer to the project guide.
 
 ## 1. Questions and evidence
 
@@ -20,27 +20,27 @@ Prediction and inference are answered separately [§3.1]: prediction by cross-va
 
 ## 2. Data cleaning rules
 
-`src/clean.py` (built in §4) adds a flag column for every rule that needs no threshold and writes every row to `data/processed/`. Exclusions happen only when a modelling sample is built from those flags, so nothing is silently dropped [§4.3].
+`src/clean.py` (built in §4) adds a flag column for every rule that needs no learned threshold, plus the `group_id` used in section 3, and writes every row to `data/processed/`. It keeps this section's counts as `PLANNED_COUNTS` and stops before writing anything if a fresh count differs (a deliberate rule change updates both), and writes the audit to `reports/data_audit.md` [§4.4]. Exclusions happen only when a modelling sample is built from those flags, through the cleaning versions in `CLEANING_VERSIONS`, so nothing is silently dropped [§4.3].
 
 No exclusion rule uses price. Price is checked only for being positive and, in the exact-duplicate flag, compared between rows. The two consistency rules apply only to rows whose x, y and z are all positive. Counts are for the raw file.
 
 | Flag | Rule | Rows | Main analysis |
 |---|---|---|---|
 | `nonpositive_price` | price ≤ 0 | 0 | Excluded: not a valid target |
-| `zero_dimension` | x, y or z is 0 | 20 | Excluded: physically impossible, and log(x·y·z) is undefined |
+| `zero_dimension` | x, y or z is 0 or less | 20 | Excluded: physically impossible, and log(x·y·z) is undefined |
 | `inconsistent_dimensions` | depth differs from 200·z/(x+y) by more than 10 points, or x/y is outside 0.5–2, or y/z is outside 1–3 | 19 | Excluded: the measurements contradict each other |
 | `depth_mismatch` | depth differs from 200·z/(x+y) by more than 1 point, up to 10 | 61 | Kept and flagged: more than rounding, but possibly a genuine measurement difference |
-| `exact_duplicate` | identical to another row in all ten columns | 289 rows in 143 groups | Kept and flagged |
-| `near_duplicate` | identical to another row in the nine columns other than price; includes every exact duplicate | 685 rows in 340 groups | Kept and flagged; each group stays together in every split (section 3) |
+| `exact_duplicate` | identical to another row in all ten columns, with x and y in either order | 289 rows in 143 groups | Kept and flagged |
+| `near_duplicate` | the same stone listed again: identical to another row in carat, color, clarity, depth, table, x, y and z, with x and y in either order, while price and cut may differ; includes every exact duplicate | 20,940 rows in 10,419 groups | Kept and flagged; each group stays together in every split (section 3) |
 
-Sample flow for the main analysis: 53,940 raw rows, 39 excluded, 53,901 modelling rows. One exact-duplicate pair has zero dimensions, so the modelling rows hold 287 exact duplicates in 142 groups and 683 near-duplicates in 339 groups. No row has a missing value, and every category label is valid.
+Sample flow for the main analysis: 53,940 raw rows, 39 excluded, 53,901 modelling rows. One exact-duplicate pair has zero dimensions, so the modelling rows hold 287 exact duplicates in 142 groups and 20,938 near-duplicates in 10,418 groups. No row has a missing value, and every category label is valid.
 
-**Extreme values** are flagged after the split, because their thresholds must come from training data [§4.3, §6.4]. Robust z-score and IQR cut-offs are learned on the model-choice sample, or inside each training fold during cross-validation, and applied unchanged to the other rows. Flagged rows are kept and examined in the influence analysis [§10.5].
+**Extreme values** are flagged after the split, because their thresholds must come from training data [§4.3, §6.4]. Robust z-score and IQR cut-offs are learned on the model-choice sample, or inside each training fold during cross-validation, and applied unchanged to the other rows. The screened columns are carat, depth, table, x, y, z, x/y, y/z and carat ÷ (0.0061·x·y·z), the recorded weight relative to the standard estimate for a round brilliant, which checks carat against the dimensions [§7.2]. A value is flagged when its modified z-score, 0.6745·(value − median)/MAD, is beyond ±3.5, or when it lies more than 3 × IQR beyond the quartiles. Price is not screened: an unusual price is judged against the predictors, through residuals and Cook's distance. Flagged rows are kept and examined in the influence analysis [§10.5].
 
 Sensitivity analyses [§12.6], each compared with the main analysis:
 
-- keep the 19 inconsistent rows, excluding only the 20 impossible ones;
-- drop the extra copies of exact duplicates, keeping one row per group;
+- keep the 19 inconsistent rows, excluding only the 20 impossible ones (version `impossible_only`, 53,920 rows);
+- drop the extra copies of exact duplicates, keeping the lowest row number in each group (version `no_duplicate_copies`, 53,756 rows);
 - winsorise numeric tails at cut-offs learned from training data;
 - exclude rows with high Cook's distance, as a sensitivity check only;
 - price in dollars instead of log price, and one-hot grades instead of scores.
@@ -56,7 +56,7 @@ Every raw row is assigned to one sample once, with seeds from `src/config.py`, r
 | Test | 30% | One scoring pass after everything is locked (below) |
 
 - Each sample is stratified on log-price deciles, which are used for splitting only and never enter a model [§6.2].
-- Rows that share all nine non-price columns form one group: 340 groups covering 685 rows, including the 143 exact-duplicate groups. Each group goes to a single sample and, inside the model-choice sample, to a single cross-validation fold, so no copy or near-copy appears on both sides of any split [§6.3].
+- The near duplicates of section 2, repeat listings of one stone, form one group each (`group_id`, the lowest row number in the group): 10,419 groups covering 20,940 rows, all 289 exact duplicates among them. Each group goes to a single sample and, inside the model-choice sample, to a single cross-validation fold, so no repeat listing recorded with the same measurements, color and clarity appears on both sides of any split [§6.3]. Listings whose recorded measurements differ slightly, at most a few hundred pairs, are not caught.
 - **Test-set pass.** Once the specification and every tuning choice are locked, each of the six models in the guide's final comparison matrix (full OLS, AIC-selected OLS, BIC-selected OLS, Ridge, Lasso and Elastic Net) is refitted on the model-choice and significance samples together and scored once on the test set. All six scores are reported, and none of them can change the choice of model [§1.5, §14.3].
 
 ## 4. Target
@@ -91,7 +91,7 @@ The 18 terms follow the guide's candidate specification [§3.3]. Their exact def
 | 18 | `table_x_cut` | table_x_cut | `table_c` × `cut_c` | table × cut |
 
 - **Centring.** The guide's table already centres depth and table. Log carat and the three scores are centred too, before they are squared or multiplied. OLS predictions are unchanged, the main effects stop sharing variance with their squares and interactions, and each main effect becomes the effect for an average diamond [§7.4]. Every centring mean is learned from the training data of the fit that uses it.
-- **Collinearity.** Log carat and log volume measure nearly the same thing (correlation 0.999 in the modelling rows), so their individual coefficients will be unstable whatever the centring. Section 10 and the regularised models deal with this; it is expected, not a reason to change the list.
+- **Collinearity.** Log carat and log volume measure nearly the same thing (correlation 0.999 in the modelling rows), so their individual coefficients will be unstable whatever the centring. The VIF and condition-number checks [§10.4] and the regularised models deal with this; it is expected, not a reason to change the list.
 - **Hierarchy.** A square or an interaction stays in a model only with its main effects [§7.4, §9.2]; `missing_parents()` checks this. A square or interaction can be dropped on its own. Blocks group terms for the tests in section 7 and are not selection units.
 - **Undefined values.** After the cleaning rules, x, y and z are all positive, so every term is defined.
 - **Term counts** [§3.2]: the score model has 18 terms and 19 estimated coefficients with the intercept; the one-hot benchmark has 15 terms and 47 coefficients.
@@ -130,3 +130,11 @@ A significant effect that moves price by a trivial amount is described as such [
 The model-choice sample exists for exploring and choosing. Changes based on it (new transformations, terms dropped or added, revised cleaning rules) are expected. Each gets a dated entry in DECISIONS.md: what changed, the evidence, the alternatives considered, and the seeds and sample behind the evidence. Because the significance sample stays untouched until the model is locked, these changes leave the section 7 tests confirmatory [§13.6].
 
 A change made after the significance sample or the test set has been used makes every affected test exploratory, and the change is reported as such. The test set is scored in one pass only, as section 3 describes.
+
+## 10. Amendments before the split
+
+Made on 3 December 2026 while building and reviewing the §4 cleaning step, before the samples were drawn. None changes an exclusion, the target, a candidate term or a test.
+
+- **Extreme-value screen.** Its columns and thresholds (section 2) were specified, and so was the copy that `no_duplicate_copies` keeps: the lowest row number in each group.
+- **Near duplicates are repeat listings of one stone.** The review found that x and y, two girdle diameters, are recorded in no fixed order, and that many stones are listed twice with the two swapped, often under a neighbouring cut grade. Matching the nine non-price columns as stored had found 685 rows in 340 groups. Taking x and y in either order adds 12,893 rows, and letting the cut grade differ adds 7,362 more, giving 20,940 rows in 10,419 groups. These listings now stay together in every split. Exact duplicates do not change.
+- **Carat against the dimensions.** The review found six rows, in three pairs, whose carat is about half what x, y and z imply (36652/36653, 41020/41021 and 43425/43426), which no exclusion rule caught. Carat ÷ (0.0061·x·y·z) joins the extreme-value screen, so they will be flagged for the influence analysis.
