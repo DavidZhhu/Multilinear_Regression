@@ -6,7 +6,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
 RAW_DIR = DATA_DIR / "raw"  # original download; read-only, never edited
 PROCESSED_DIR = DATA_DIR / "processed"  # written by the cleaning script; not committed
-OUTPUTS_DIR = PROJECT_ROOT / "outputs"  # figures, tables, fitted objects; not committed
+OUTPUTS_DIR = PROJECT_ROOT / "outputs"  # working tables and fitted objects; not committed
 REPORTS_DIR = PROJECT_ROOT / "reports"  # generated reports that are committed
 
 RAW_CSV = RAW_DIR / "diamonds.csv"
@@ -30,3 +30,13 @@ SPLIT_REPORT = REPORTS_DIR / "sample_split.md"
 # Base seed for every split, CV repeat and bootstrap. Derive per-repeat seeds from it
 # (e.g. RANDOM_SEED + repeat) and record any other seed in DECISIONS.md.
 RANDOM_SEED = 42
+
+# Written by `venv/bin/python -m src.eda` (guide section 5). The report, its figures and the
+# constants learned on the model-choice sample are committed; the working tables are not.
+EDA_HYPOTHESES = REPORTS_DIR / "eda_hypotheses.md"  # the rules, fixed before the exploration ran
+# SHA-256 of the rules as committed in f7c536d; src/eda.py refuses to run if they have changed.
+EDA_HYPOTHESES_SHA256 = "9bdf13bf2369f24927c2d402aec07f72b740ba627eaade238f0457d7797f2615"
+EDA_REPORT = REPORTS_DIR / "eda.md"
+EDA_FIGURES = REPORTS_DIR / "figures" / "eda"
+EDA_CONSTANTS = REPORTS_DIR / "model_choice_constants.json"
+EDA_OUTPUTS = OUTPUTS_DIR / "eda"
