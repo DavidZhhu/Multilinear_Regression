@@ -3,7 +3,15 @@ import hashlib
 
 import pandas as pd
 
-from src.config import FLAGGED_CSV, RAW_CSV, RAW_CSV_SHA256
+from src.config import (
+    CV_FOLDS_CSV,
+    CV_FOLDS_CSV_SHA256,
+    FLAGGED_CSV,
+    RAW_CSV,
+    RAW_CSV_SHA256,
+    SAMPLES_CSV,
+    SAMPLES_CSV_SHA256,
+)
 
 CUT_ORDER = ["Fair", "Good", "Very Good", "Premium", "Ideal"]
 COLOR_ORDER = ["J", "I", "H", "G", "F", "E", "D"]  # worst -> best
@@ -48,6 +56,9 @@ def load_flagged() -> pd.DataFrame:
 
     Run ``venv/bin/python -m src.clean`` first. The file is compared with the cleaning rules run
     afresh on the verified raw data, so a stale or edited file is refused rather than used.
+
+    It returns every raw row of all three samples. Until the model is locked, analysis code uses
+    load_model_choice() instead (ANALYSIS_PLAN.md section 3).
     """
     from src.clean import add_flags  # imported here because src.clean imports this module
 
@@ -61,6 +72,70 @@ def load_flagged() -> pd.DataFrame:
             "rerun venv/bin/python -m src.clean"
         )
     return df
+
+
+def _read_split_file(path, recorded_sha256) -> pd.DataFrame:
+    if recorded_sha256 is None:
+        raise ValueError(f"no SHA-256 recorded for {path.name} in src/config.py; run venv/bin/python -m src.split first")
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found; it is committed, so restore it from Git")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != recorded_sha256:
+        raise ValueError(
+            f"{path} has SHA-256 {digest}, expected {recorded_sha256}. The split is fixed once; "
+            "restore the committed file rather than redrawing it."
+        )
+    return pd.read_csv(path, index_col="row_id")
+
+
+def load_samples() -> pd.DataFrame:
+    """The sample of every raw row (index row_id; columns group_id and sample), hash-checked.
+
+    Samples: model_choice, significance and test (ANALYSIS_PLAN.md section 3). A stone's listings
+    (one group_id) always share a sample; this is checked on every load.
+    """
+    samples = _read_split_file(SAMPLES_CSV, SAMPLES_CSV_SHA256)
+    if (samples.groupby("group_id")["sample"].nunique() > 1).any():
+        raise ValueError(f"{SAMPLES_CSV} puts one group in two samples")
+    return samples
+
+
+def load_model_choice(version: str | None = "main") -> pd.DataFrame:
+    """The model-choice sample's flagged rows (see load_flagged), for exploring and choosing.
+
+    ``version`` is a cleaning version from src/clean.py, applied to the whole flagged table before
+    the sample's rows are taken; ``None`` keeps every raw model-choice row, flagged rows included,
+    for inspecting them. There is deliberately no loader for the significance and test samples
+    before the model is locked (guide sections 13 and 14).
+    """
+    from src.clean import keep_mask  # imported here because src.clean imports this module
+
+    flagged = load_flagged()
+    samples = load_samples()
+    if not samples.index.equals(flagged.index) or not samples["group_id"].equals(flagged["group_id"]):
+        raise ValueError(
+            "the group ids from the current cleaning rules differ from the ones the split was drawn with. "
+            "The split is never redrawn: restore the near-duplicate rule in src/clean.py that the split used, "
+            "or record a deliberate change in DECISIONS.md and keep the split's group ids."
+        )
+    keep = keep_mask(flagged, version) if version is not None else pd.Series(True, index=flagged.index)
+    return flagged[keep & (samples["sample"] == "model_choice")]
+
+
+def load_cv_folds() -> pd.DataFrame:
+    """Fold (0-4) of every raw model-choice row in each of ten CV repeats (columns repeat_0 to repeat_9).
+
+    Take a cleaning version's rows with ``folds.loc[rows.index]``; a stone's listings always share a fold.
+    """
+    folds = _read_split_file(CV_FOLDS_CSV, CV_FOLDS_CSV_SHA256)
+    samples = load_samples()
+    model_choice = samples.index[samples["sample"] == "model_choice"]
+    if not folds.index.equals(model_choice):
+        raise ValueError(f"{CV_FOLDS_CSV} does not cover exactly the model-choice rows")
+    repeats = [c for c in folds.columns if c.startswith("repeat_")]
+    if any((folds.groupby("group_id")[c].nunique() > 1).any() for c in repeats):
+        raise ValueError(f"{CV_FOLDS_CSV} puts one group in two folds")
+    return folds
 
 
 if __name__ == "__main__":

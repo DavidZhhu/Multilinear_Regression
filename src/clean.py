@@ -124,7 +124,11 @@ EXPECTED_TYPES = {
 # Extreme values (guide section 4.2): flagged after the split with cut-offs learned on training
 # rows, kept, and examined in the influence analysis. Price is left out: an unusual price is
 # judged against the predictors, through residuals and Cook's distance.
-EXTREME_COLUMNS = ("carat", "depth", "table", "x", "y", "z", "aspect_xy", "aspect_yz", "carat_to_estimate")
+# Every screened column is the same for all listings of a stone, whichever girdle diameter was
+# recorded as x: x and y enter only as their smaller and larger value (ANALYSIS_PLAN.md section 10).
+EXTREME_COLUMNS = (
+    "carat", "depth", "table", "xy_min", "xy_max", "z", "lw_ratio", "diameter_to_depth", "carat_to_estimate",
+)
 ROBUST_Z_LIMIT = 3.5  # Iglewicz and Hoaglin's modified z-score, 0.6745·(value − median)/MAD
 MAD_SCALE = 0.6745
 IQR_MULTIPLIER = 3.0  # Tukey's far-out fences
@@ -250,14 +254,19 @@ def check_counts(flagged: pd.DataFrame) -> dict[str, int]:
 
 
 def extreme_inputs(rows: pd.DataFrame) -> pd.DataFrame:
-    """The columns screened for extreme values: six measurements, the aspect ratios x/y and y/z,
-    and carat relative to the weight that x, y and z imply."""
+    """The columns screened for extreme values: carat, depth, table, the smaller and larger girdle
+    diameter, z, the length-to-width ratio max(x, y)/min(x, y), the mean diameter over z, and carat
+    relative to the weight that x, y and z imply. None depends on which diameter was recorded as x."""
     if not (rows[["x", "y", "z"]] > 0).all().all():
         raise ValueError("extreme-value screening needs positive x, y and z; exclude zero_dimension rows")
-    values = rows[["carat", "depth", "table", "x", "y", "z"]].copy()
-    values["aspect_xy"] = rows["x"] / rows["y"]
-    values["aspect_yz"] = rows["y"] / rows["z"]
-    values["carat_to_estimate"] = rows["carat"] / (CARAT_PER_MM3 * rows["x"] * rows["y"] * rows["z"])
+    values = rows[["carat", "depth", "table", "z"]].copy()
+    values["xy_min"] = np.minimum(rows["x"], rows["y"])
+    values["xy_max"] = np.maximum(rows["x"], rows["y"])
+    values["lw_ratio"] = values["xy_max"] / values["xy_min"]
+    values["diameter_to_depth"] = (values["xy_min"] + values["xy_max"]) / (2 * rows["z"])
+    # Built from the ordered diameters so that the floating-point result is the same bit for bit
+    # whichever diameter was recorded as x.
+    values["carat_to_estimate"] = rows["carat"] / (CARAT_PER_MM3 * values["xy_min"] * values["xy_max"] * rows["z"])
     return values[list(EXTREME_COLUMNS)]
 
 
@@ -610,7 +619,8 @@ def audit_report(raw_text: pd.DataFrame, flagged: pd.DataFrame, counts: dict[str
         "Not flagged here: their cut-offs must be learned on training rows only (guide sections 4.3 and 6.4). "
         "After the split, `fit_extreme_cutoffs()` learns them on the model-choice sample or a training fold, "
         "and `flag_extremes()` applies them unchanged to other rows. Screened columns: carat, depth, table, "
-        "x, y, z, the aspect ratios x/y and y/z, and `carat_to_estimate`, the recorded carat divided by "
+        "the smaller and larger of x and y, z, the length-to-width ratio max(x, y)/min(x, y), the mean "
+        "diameter over z, (x + y)/(2z), and `carat_to_estimate`, the recorded carat divided by "
         f"{CARAT_PER_MM3}·x·y·z, the standard weight estimate for a round brilliant, which checks carat "
         f"against the dimensions (guide section 7.2). A value is flagged when its modified z-score, "
         f"{MAD_SCALE}·(value − median)/MAD, is beyond ±{_fmt(ROBUST_Z_LIMIT)}, or when it lies more than "

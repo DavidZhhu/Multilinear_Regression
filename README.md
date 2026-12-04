@@ -29,7 +29,13 @@ From the repo root:
 venv/bin/python -m src.clean
 ```
 
-This flags every raw row and writes `data/processed/diamonds_flagged.csv` and `reports/data_audit.md`. It stops before writing anything if a count differs from the plan's counts (`PLANNED_COUNTS` in `src/clean.py`, copied from `ANALYSIS_PLAN.md`). Later steps read the flagged rows with `load_flagged()` from `src/data.py`.
+This flags every raw row and writes `data/processed/diamonds_flagged.csv` and `reports/data_audit.md`. It stops before writing anything if a count differs from the plan's counts (`PLANNED_COUNTS` in `src/clean.py`, copied from `ANALYSIS_PLAN.md`). `src/split.py` and `load_model_choice()` read these rows with `load_flagged()` from `src/data.py`, which returns all three samples; until the model is locked, later steps use only `load_model_choice()` and `load_cv_folds()`.
+
+```bash
+venv/bin/python -m src.split
+```
+
+This checks the committed sample split and cross-validation folds in `data/splits/` against a fresh computation and rewrites `reports/sample_split.md`. It never overwrites the split files. Exploration and model choice read only the model-choice sample, with `load_model_choice()` and `load_cv_folds()` from `src/data.py`.
 
 ## Layout
 
@@ -37,12 +43,15 @@ This flags every raw row and writes `data/processed/diamonds_flagged.csv` and `r
 |---|---|
 | `data/raw/` | Original Kaggle CSV, unchanged and checksum-verified on load; provenance in `data/README.md` |
 | `data/processed/` | Every raw row with its quality flags, written by `src/clean.py` (not committed) |
-| `src/config.py` | Paths, the raw-data checksum and the base random seed |
-| `src/data.py` | `load_diamonds()` for the raw data and `load_flagged()` for the cleaning step's output; `venv/bin/python -m src.data` prints the raw data's shape |
+| `data/splits/` | The sample of every raw row and the CV folds of the model-choice sample, written once by `src/split.py`, committed and hash-locked |
+| `src/config.py` | Paths, checksums of the raw data and the split files, and the base random seed |
+| `src/data.py` | Loaders: `load_diamonds()` for the raw data, `load_flagged()` for the cleaning step's output, and `load_samples()`, `load_model_choice()` and `load_cv_folds()` for the split; `venv/bin/python -m src.data` prints the raw data's shape |
 | `src/clean.py` | Cleaning rules, cleaning versions, extreme-value cut-offs and the data audit |
-| `src/terms.py` | The 18 candidate model terms; `venv/bin/python -m src.terms` prints and checks them |
+| `src/split.py` | The sample split and CV folds, their checks and the balance report |
+| `src/terms.py` | The 18 candidate model terms and the three named variants; `venv/bin/python -m src.terms` prints and checks them |
+| `src/features.py` | Builds the columns of the score model, the one-hot benchmark and the variants, with centring learned on training rows |
 | `ANALYSIS_PLAN.md` | Cleaning rules, samples, target, candidate terms and tests, fixed before exploring the data |
-| `reports/` | Generated reports that are committed: `data_audit.md` |
+| `reports/` | Committed reports: `data_audit.md` and `sample_split.md` (generated), and `eda_hypotheses.md`, the exploration's rules, fixed before it ran |
 | `notebooks/` | Analysis notebooks |
 | `outputs/` | Figures, tables and fitted objects (not committed) |
 | `DECISIONS.md` | Log of modelling decisions made after looking at validation results |

@@ -5,6 +5,9 @@ scores are centred before they are squared or multiplied: OLS predictions are un
 each main effect becomes the effect for an average diamond (guide section 7.4). Every centring
 mean is learned from the training data of the fit that uses it, never from the full dataset.
 
+Term 4 was amended on 4 December 2026, before the samples were drawn: x and y are recorded in no
+fixed order, so the ratio is taken larger over smaller (ANALYSIS_PLAN.md section 10).
+
 Run ``venv/bin/python -m src.terms`` from the repo root to print the terms and check them.
 """
 import hashlib
@@ -32,7 +35,7 @@ CANDIDATE_TERMS = (
     Term("log_carat_c", "log_carat", "log(carat) - training mean", "carat"),
     Term("log_carat_c_sq", "log_carat_sq", "log_carat_c ** 2", "carat", ("log_carat_c",)),
     Term("log_volume", "log_volume", "log(x * y * z)", "volume"),
-    Term("aspect_xy", "aspect_xy", "x / y", "shape"),
+    Term("lw_ratio", "aspect_xy", "max(x, y) / min(x, y)", "shape"),  # length-to-width ratio
     Term("depth_c", "depth_c", "depth - training mean", "depth"),
     Term("depth_c_sq", "depth_c_sq", "depth_c ** 2", "depth", ("depth_c",)),
     Term("table_c", "table_c", "table - training mean", "table"),
@@ -55,9 +58,31 @@ CANDIDATE_TERMS = (
     Term("table_x_cut", "table_x_cut", "table_c * cut_c", "table_x_cut", ("table_c", "cut_c")),
 )
 
-# SHA-256 of the list above as fixed in ANALYSIS_PLAN.md on 3 December 2026. A deliberate
-# change to the terms updates it and gets an entry in DECISIONS.md.
-LOCKED_FINGERPRINT = "5e05aa3078efda7804c5f2da55f4b070473981e6624d6e20e17f08d6f6dd8879"
+# SHA-256 of the list above as fixed in ANALYSIS_PLAN.md on 3 December 2026 and amended on
+# 4 December 2026 (term 4; ANALYSIS_PLAN.md section 10). Any later deliberate change updates it
+# and gets an entry in DECISIONS.md.
+LOCKED_FINGERPRINT = "654ab205e2a30ee00112b8fb9b4581bda7dfd89129a926332e1a0dd5884ac5bf"
+
+# Variants named before the exploration (ANALYSIS_PLAN.md section 10). Cross-validation in guide
+# section 9 compares each with the score model; none is a candidate term unless it is adopted.
+CARAT_STEPS = (0.5, 1.0, 1.5, 2.0)
+VARIANT_TERMS = (
+    Term("log_carat_c_cu", "none", "log_carat_c ** 3", "carat", ("log_carat_c", "log_carat_c_sq")),
+    Term(
+        "carat_steps",
+        "none",
+        "1[carat >= t] for t in " + ", ".join(repr(t) for t in CARAT_STEPS),  # exact values
+        "carat_steps",
+    ),
+    Term("clarity_x_color", "none", "clarity_c * color_c", "clarity_x_color", ("clarity_c", "color_c")),
+)
+# Design-matrix columns of each variant; carat_steps is one term with four coefficients.
+VARIANT_COLUMNS = {
+    "log_carat_c_cu": ["log_carat_c_cu"],
+    "carat_steps": [f"carat_ge_{round(t * 100):03d}" for t in CARAT_STEPS],
+    "clarity_x_color": ["clarity_x_color"],
+}
+VARIANTS_FINGERPRINT = "ce13d1383d69159eab27d0d912a15aaf8bdedab7370359b15fb581fd9281bbfc"
 
 # Blocks in model order; each is one joint test in the Holm family (ANALYSIS_PLAN.md section 7).
 # Blocks group terms for testing only: selection follows the hierarchy rule term by term.
@@ -112,6 +137,11 @@ def benchmark_counts() -> tuple[int, int]:
     return len(terms), sum(len(cols) for cols in terms.values()) + 1
 
 
+def variant_counts() -> dict[str, tuple[int, int]]:
+    """Conceptual terms and coefficients that each variant adds to the score model."""
+    return {name: (1, len(columns)) for name, columns in VARIANT_COLUMNS.items()}
+
+
 def _missing(selected: list[str], parents: dict[str, tuple[str, ...]]) -> dict[str, list[str]]:
     unknown = [name for name in selected if name not in parents]
     if unknown:
@@ -135,9 +165,9 @@ def benchmark_missing_parents(selected: list[str]) -> dict[str, list[str]]:
     return _missing(selected, benchmark_parents())
 
 
-def fingerprint() -> str:
+def fingerprint(terms: tuple[Term, ...] = CANDIDATE_TERMS) -> str:
     """SHA-256 of every term's name, guide name, formula, block and parents, in list order."""
-    payload = json.dumps([asdict(t) for t in CANDIDATE_TERMS], sort_keys=True, ensure_ascii=False)
+    payload = json.dumps([asdict(t) for t in terms], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -163,6 +193,20 @@ def check() -> None:
         raise ValueError(f"benchmark counts are {benchmark_counts()}, expected (15, 47)")
     if len(TEST_BLOCKS) != 10:
         raise ValueError(f"expected 10 test blocks, found {len(TEST_BLOCKS)}")
+    if fingerprint(VARIANT_TERMS) != VARIANTS_FINGERPRINT:
+        raise ValueError(
+            "the variants differ from the ones named in ANALYSIS_PLAN.md section 10 "
+            f"(fingerprint {fingerprint(VARIANT_TERMS)}, locked {VARIANTS_FINGERPRINT})"
+        )
+    if [t.name for t in VARIANT_TERMS] != list(VARIANT_COLUMNS):
+        raise ValueError("VARIANT_COLUMNS must list the variants in VARIANT_TERMS order")
+    known = set(names)
+    for t in VARIANT_TERMS:
+        if t.name in known or any(p not in known for p in t.parents):
+            raise ValueError(f"variant {t.name} clashes with a term or has a main effect outside the score model")
+        known.add(t.name)
+    if variant_counts() != {"log_carat_c_cu": (1, 1), "carat_steps": (1, 4), "clarity_x_color": (1, 1)}:
+        raise ValueError(f"variant counts are {variant_counts()}")
 
 
 if __name__ == "__main__":
@@ -176,4 +220,9 @@ if __name__ == "__main__":
     print(f"One-hot benchmark: {bench_terms} terms, {bench_coefs} coefficients with the intercept")
     print(f"Test blocks ({len(TEST_BLOCKS)}): {', '.join(TEST_BLOCKS)}")
     print(f"Fingerprint: {fingerprint()}")
+    print("\nVariants named before the exploration (terms added, coefficients added):")
+    for t in VARIANT_TERMS:
+        added_terms, added_coefs = variant_counts()[t.name]
+        print(f"    {t.name:<{width}}  {t.formula}  ({added_terms}, {added_coefs})")
+    print(f"Variants fingerprint: {fingerprint(VARIANT_TERMS)}")
     print("All checks passed.")

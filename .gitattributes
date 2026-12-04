@@ -1,2 +1,4 @@
 # Never convert line endings in the raw data: src/data.py checks the file's exact SHA-256.
 data/raw/** -text
+# The split files are hash-locked in src/config.py too.
+data/splits/** -text
