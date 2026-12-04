@@ -35,7 +35,13 @@ This flags every raw row and writes `data/processed/diamonds_flagged.csv` and `r
 venv/bin/python -m src.split
 ```
 
-This checks the committed sample split and cross-validation folds in `data/splits/` against a fresh computation and rewrites `reports/sample_split.md`. It never overwrites the split files. Exploration and model choice read only the model-choice sample, with `load_model_choice()` and `load_cv_folds()` from `src/data.py`.
+This checks the committed sample split and cross-validation folds in `data/splits/` against a fresh computation and rewrites `reports/sample_split.md`. It never overwrites the split files.
+
+```bash
+venv/bin/python -m src.eda
+```
+
+This explores the model-choice sample under the rules fixed in `reports/eda_hypotheses.md` (it refuses to run if they have changed) and writes `reports/eda.md`, its figures in `reports/figures/eda/`, `reports/model_choice_constants.json` and working tables in `outputs/eda/`. It takes about 20 seconds. Exploration and model choice read only the model-choice sample, with `load_model_choice()` and `load_cv_folds()` from `src/data.py`.
 
 ## Layout
 
@@ -50,10 +56,11 @@ This checks the committed sample split and cross-validation folds in `data/split
 | `src/split.py` | The sample split and CV folds, their checks and the balance report |
 | `src/terms.py` | The 18 candidate model terms and the three named variants; `venv/bin/python -m src.terms` prints and checks them |
 | `src/features.py` | Builds the columns of the score model, the one-hot benchmark and the variants, with centring learned on training rows |
+| `src/eda.py` | The exploration of the model-choice sample (guide section 5) |
 | `ANALYSIS_PLAN.md` | Cleaning rules, samples, target, candidate terms and tests, fixed before exploring the data |
-| `reports/` | Committed reports: `data_audit.md` and `sample_split.md` (generated), and `eda_hypotheses.md`, the exploration's rules, fixed before it ran |
+| `reports/` | Committed reports: `data_audit.md`, `sample_split.md` and `eda.md` with its figures in `figures/eda/` and the constants it learned in `model_choice_constants.json` (all generated), and `eda_hypotheses.md`, the exploration's rules, fixed before it ran |
 | `notebooks/` | Analysis notebooks |
-| `outputs/` | Figures, tables and fitted objects (not committed) |
+| `outputs/` | Working tables and fitted objects (not committed) |
 | `DECISIONS.md` | Log of modelling decisions made after looking at validation results |
 
 ## Reproducibility rules

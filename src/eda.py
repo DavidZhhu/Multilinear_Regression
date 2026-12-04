@@ -10,7 +10,7 @@ are read, through load_model_choice(). Outputs:
   sections (extreme-value cut-offs, carat quintile and price decile edges, the fixed points);
 - outputs/eda/*.csv: working tables, including every bootstrap value (not committed).
 
-Run ``venv/bin/python -m src.eda`` from the repo root; it takes about a minute.
+Run ``venv/bin/python -m src.eda`` from the repo root; it takes about 20 seconds.
 """
 import json
 import math
@@ -64,7 +64,22 @@ PAIR_CORRELATION = (0.20, 0.05)  # H8: predicted at or above, ruled out below
 SPARSE_STONES = 30  # descriptive cells with fewer stones are marked too sparse to read
 QUALITIES = list(GRADE_ORDERS)
 VIEWS = ("listing", "stone")
-DEVIATIONS: list[str] = []  # changes to the fixed rules, each with its reason; none so far
+# What changed in the report after the first run (commit 6fc428a), each with its reason. None of
+# these changes a statistic or a verdict.
+DEVIATIONS: list[str] = [
+    "The first run left out the unwinsorised H7 S_a that the rules ask for beside the verdict. It is now reported in "
+    "both views, after Figure 12.",
+    "The first run gave H4's companion statistic in the listing view only, and counted only listings for stones of 2 "
+    "and 3 carats or more and for the most common carat values. Both views and the stone counts are now shown.",
+    "The first run drew ±2 standard-error bars in Figure 12's middle panel and printed coefficients and standard errors "
+    "in the H8 side table. The rules allow standard errors only for H8's ratio, so the panel now shows the two means and "
+    "the table only the ratios; the coefficients and standard errors stay in `outputs/eda/se_ratios.csv`.",
+    "After the first run the figures were redrawn after an independent review: legends moved off the data, clearer "
+    "labels and log-scale ticks, table binned on its recorded whole numbers, sparse cells marked or left as gaps, R4's "
+    "table × cut term added to Figure 10's by-cut partial residuals, and Figure 12's x = y group merged into x ≤ y, as "
+    "in H7.",
+    "Section 6 was added after the first run. It is post hoc and descriptive.",
+]
 
 
 @dataclass(frozen=True)
@@ -79,28 +94,29 @@ class Part:
     threshold: float | tuple[float, float]
     bears_on: str
     listing_only: bool = False
+    digits: int = 4  # decimals shown in the report
 
 
 PARTS = (
     Part("H1", "S1", "h1_slope", "Slope of log carat in R0", "ge", SLOPE_THRESHOLD, "terms 1-2"),
-    Part("H1", "S2", "h1_bend", "Largest gap between R1 and R0 fitted log price, carat P1-P99", "ge", DELTA, "terms 1-2"),
-    Part("H2", "S", "h2_min_vif", "Smaller VIF of log_carat_c and log_volume (18 columns)", "ge", VIF_THRESHOLD, "terms 1 and 3"),
+    Part("H1", "S2", "h1_bend", "Largest gap between R1 and R0 fitted log price, carat P1–P99", "ge", DELTA, "terms 1-2"),
+    Part("H2", "S", "h2_min_vif", "Smaller VIF of `log_carat_c` and `log_volume` (18 columns)", "ge", VIF_THRESHOLD, "terms 1 and 3", digits=0),
     *(
-        Part(f"H3a-{q}", "S", f"h3a_{q}", f"{q} grade-step price, quintile 5 minus quintile 1 (R5's columns)", "abs_ge", DELTA, "terms 15-17")
+        Part(f"H3a-{q}", "S", f"h3a_{q}", f"{q} grade-step price, quintile 5 minus quintile 1 (R5)", "abs_ge", DELTA, "terms 15-17")
         for q in QUALITIES
     ),
     *(
         Part(f"H3b-{q}", "S", f"h3b_{q}", f"{q}: largest departure of one-hot effects from a line", "abs_ge", DELTA, "terms 9-14; one-hot benchmark")
         for q in QUALITIES
     ),
-    Part("H4-depth", "S", "h4_depth", "Depth peak above the higher end, P5-P95 (R4)", "ge", DELTA, "terms 5-6"),
-    Part("H4-table", "S", "h4_table", "Table peak above the higher end, P5-P95 (R4)", "ge", DELTA, "terms 7-8"),
-    Part("H5", "S_a", "h5_dollars", "Top/bottom decile residual spread, dollars (L)", "ge", DOLLAR_SPREAD_RATIO, "log target"),
-    Part("H5", "S_b", "h5_logs", "Top/bottom decile residual spread, logs (R2)", "band", LOG_SPREAD_BAND, "log target"),
-    Part("H6", "S", "h6", "Change across the table IQR per cut grade step (R4's table x cut)", "abs_ge", DELTA, "term 18"),
-    Part("H7", "S_a", "h7_roundness", "Winsorised lw_ratio coefficient x (P99 - P1)", "abs_ge", DELTA, "term 4"),
-    Part("H7", "S_b", "h7_order", "Coefficient of x > y (against x <= y)", "abs_lt", DELTA, "term 4"),
-    Part("H8", "S", "h8", "Correlation of R4 residuals within a stone's listings", "two", PAIR_CORRELATION, "covariance estimator", True),
+    Part("H4-depth", "S", "h4_depth", "Depth peak above the higher end, P5–P95 (R4)", "ge", DELTA, "terms 5-6"),
+    Part("H4-table", "S", "h4_table", "Table peak above the higher end, P5–P95 (R4)", "ge", DELTA, "terms 7-8"),
+    Part("H5", "S_a", "h5_dollars", "Top over bottom decile residual spread, dollars (L)", "ge", DOLLAR_SPREAD_RATIO, "log target", digits=2),
+    Part("H5", "S_b", "h5_logs", "Top over bottom decile residual spread, logs (R2)", "band", LOG_SPREAD_BAND, "log target", digits=3),
+    Part("H6", "S", "h6", "Change across the table IQR per cut grade step (R4's table × cut)", "abs_ge", DELTA, "term 18"),
+    Part("H7", "S_a", "h7_roundness", "Winsorised `lw_ratio` coefficient × (P99 − P1)", "abs_ge", DELTA, "term 4"),
+    Part("H7", "S_b", "h7_order", "Coefficient of x > y (against x ≤ y)", "abs_lt", DELTA, "term 4"),
+    Part("H8", "S", "h8", "Correlation of R4 residuals within a stone's listings", "two", PAIR_CORRELATION, "covariance estimator", True, 3),
 )
 
 # ----------------------------------------------------------------------------------------------
@@ -240,7 +256,7 @@ def prepare(rows: pd.DataFrame) -> Prepared:
     columns["R1"] = columns["R0"] + ["log_carat_c_sq"]
     columns["R2"] = columns["R1"] + score_names + [f"{name}_sq" for name in score_names]
     columns["R3"] = columns["R1"] + list(dummies.columns)
-    depth_table = ["depth_c", "depth_c_sq", "table_c", "table_c_sq", "table_c x cut_c"]
+    depth_table = ["depth_c", "depth_c_sq", "table_c", "table_c_sq", "table_x_cut"]
     columns["R4"] = columns["R3"] + depth_table
     columns["R5"] = columns["R2"] + depth_table
     columns["L"] = ["intercept", "carat", "cut_score", "color_score", "clarity_score"]
@@ -411,7 +427,7 @@ def statistics(p: Prepared, w: np.ndarray, gstar: dict | None, with_pairs: bool)
     spread_2 = decile_spread(p.X["R2"] @ b2, p.y - p.X["R2"] @ b2, w)
     s["h5_dollars"], s["h5_logs"] = spread_l[9] / spread_l[0], spread_2[9] / spread_2[0]
 
-    s["h6"] = b4[p.columns["R4"].index("table_c x cut_c")] * (p.fixed["table_p75"] - p.fixed["table_p25"])
+    s["h6"] = b4[p.columns["R4"].index("table_x_cut")] * (p.fixed["table_p75"] - p.fixed["table_p25"])
 
     b7 = wls(p.X["H7"], p.y, w)
     span = p.fixed["lw_p99"] - p.fixed["lw_p1"]
@@ -532,9 +548,23 @@ def univariate(p: Prepared) -> pd.DataFrame:
 
 
 def common_carats(p: Prepared, top: int = 8) -> pd.DataFrame:
-    counts = pd.Series(p.carat).round(2).value_counts()
-    head = counts.head(top)
-    return pd.DataFrame({"carat": head.index, "listings": head.to_numpy(), "share": head.to_numpy() / len(p.carat)})
+    carat = pd.Series(p.carat).round(2)
+    listings = carat.value_counts().head(top)
+    stones = pd.Series(p.base["stone"]).groupby(carat.to_numpy()).sum()
+    return pd.DataFrame(
+        {
+            "carat": listings.index,
+            "share": listings.to_numpy() / len(p.carat),
+            "stone share": stones.reindex(listings.index).to_numpy() / p.n_stones,
+        }
+    )
+
+
+def largest_price_gap(p: Prepared, below: float = 5_000) -> tuple[float, float]:
+    """The widest range of whole-dollar prices below ``below`` that no listing takes."""
+    prices = np.unique(p.price[p.price < below])
+    k = int(np.argmax(np.diff(prices)))
+    return float(prices[k] + 1), float(prices[k + 1] - 1)
 
 
 def flagged_tables(p: Prepared, every_row: pd.DataFrame) -> dict:
@@ -657,6 +687,114 @@ def se_ratios(p: Prepared) -> pd.DataFrame:
     )
 
 
+# Post hoc: chosen after the first run, to describe patterns the figures showed (no verdicts).
+PRICE_TIERS = (0, 900, 2_300, 10_000, math.inf)  # by the cheaper listing's price
+CARAT_BANDS = (0.0, 1.0, 1.5, 2.0, 2.5, math.inf)
+
+
+def _band(left: float, right: float, money: bool = False) -> str:
+    show = (lambda v: f"${v:,.0f}") if money else (lambda v: f"{v:g}")
+    if not math.isfinite(right):
+        return f"{show(left)} or more"
+    return f"under {show(right)}" if left == 0 else f"{show(left)} to under {show(right)}"
+
+
+def repeat_listing_tiers(p: Prepared) -> dict:
+    """How the two prices of a stone listed exactly twice relate (post hoc)."""
+    rows = p.rows.assign(stone_listings=p.listings)
+    pairs = rows[rows["stone_listings"] == 2].sort_values(["group_id", "price"], kind="stable")
+    grouped = pairs.groupby("group_id")
+    low, high = grouped.nth(0).set_index("group_id"), grouped.nth(1).set_index("group_id")
+    ratio = high["price"] / low["price"]
+    tied = ratio == 1
+    swapped = low["x"] != high["x"]  # the same two diameters, so a difference means x and y are swapped
+    cut_differs = high["cut"] != low["cut"]
+    better_cut = high["cut"].cat.codes > low["cut"].cat.codes
+    usable = swapped & ~tied
+    tier = pd.cut(low["price"], PRICE_TIERS, right=False)
+    table = []
+    for interval in tier.cat.categories:
+        for size, in_size in (("under 1 carat", low["carat"] < 1), ("1 carat or more", low["carat"] >= 1)):
+            mask = usable & (tier == interval) & in_size
+            n = int(mask.sum())
+            if not n:
+                continue
+            differs = mask & cut_differs
+            table.append(
+                {
+                    "cheaper listing's price": _band(interval.left, interval.right, money=True),
+                    "size": size,
+                    "stones": n,
+                    "median ratio": float(ratio[mask].median()),
+                    "ratio P5": float(ratio[mask].quantile(0.05)),
+                    "ratio P95": float(ratio[mask].quantile(0.95)),
+                    "dearer has x > y": float((high.loc[mask, "x"] > high.loc[mask, "y"]).mean()),
+                    "cut differs": float(cut_differs[mask].mean()),
+                    "dearer has the better cut": float(better_cut[differs].mean()) if differs.any() else math.nan,
+                }
+            )
+    differs = usable & cut_differs
+    return {
+        "table": pd.DataFrame(table),
+        "pairs": len(ratio),
+        "ties": int(tied.sum()),
+        "same_order": int((~swapped & ~tied).sum()),
+        "usable": int(usable.sum()),
+        "better_cut": (int((better_cut & differs).sum()), int(differs.sum())),
+    }
+
+
+def copy_treatments(p: Prepared, results: dict) -> pd.DataFrame:
+    """Listing-view point estimates of the statistics repeat listings move, under four treatments (post hoc)."""
+    rows = p.rows.assign(position=np.arange(len(p.rows)))
+    ordered = rows.sort_values(["group_id", "price"], kind="stable").groupby("group_id")["position"]
+    every = np.arange(len(rows))
+    treatments = {
+        "every listing (the listing view)": np.ones(len(rows)),
+        "the cheapest listing of each stone": np.isin(every, ordered.first().to_numpy()).astype(float),
+        "the dearest listing of each stone": np.isin(every, ordered.last().to_numpy()).astype(float),
+        "stones listed once only": (p.listings == 1).astype(float),
+    }
+    keys = ("h1_bend", "h3a_cut", "h3b_cut", "h7_roundness", "h7_order")
+    out = []
+    for label, w in treatments.items():
+        estimates = statistics(p, w, results["gstar"]["listing"], with_pairs=False)[0]
+        out.append({"rows": label, "listings": int(w.sum()), **{k: estimates[k] for k in keys}})
+    return pd.DataFrame(out)
+
+
+def price_ceiling(p: Prepared, fits: dict) -> dict:
+    """Listings by carat band near the data's maximum price, with R0's and R4's mean residuals (post hoc)."""
+    resid0 = p.y - p.X["R0"] @ fits["R0"]
+    resid4 = p.y - p.X["R4"] @ fits["R4"]
+    band = pd.cut(pd.Series(p.carat), CARAT_BANDS, right=False)
+    table = []
+    for interval, members in pd.Series(np.arange(len(p.carat))).groupby(band.to_numpy(), observed=False):
+        idx = members.to_numpy()
+        if not len(idx):
+            continue
+        table.append(
+            {
+                "carat band": _band(interval.left, interval.right),
+                "listings": len(idx),
+                "share priced $15,000 or more": float((p.price[idx] >= 15_000).mean()),
+                "max price": float(p.price[idx].max()),
+                "mean R0 residual": float(resid0[idx].mean()),
+                "mean R4 residual": float(resid4[idx].mean()),
+            }
+        )
+    large = p.carat >= 1.5
+    edges = np.arange(12_000, p.price.max() + 500, 500)
+    counts, _ = np.histogram(p.price[large], bins=edges)
+    return {
+        "table": pd.DataFrame(table),
+        "density": list(zip(edges[:-1], counts)),
+        "max": float(p.price.max()),
+        "at_max": int((p.price == p.price.max()).sum()),
+        "very_large": int((p.carat >= 2.5).sum()),
+    }
+
+
 def duan_by_quintile(p: Prepared) -> pd.DataFrame:
     b4 = wls(p.X["R4"], p.y, p.base["listing"])
     resid = p.y - p.X["R4"] @ b4
@@ -680,15 +818,31 @@ def _smooth(ax, x, y, label="smoothed curve (visual aid only)", frac=0.1):
 
 
 def _binned_means(x, values, edges, weight_stone, min_stones=SPARSE_STONES):
-    """Mean of values in each bin of x, dropping bins with fewer than min_stones stones."""
+    """Mean of values in each bin of x (the last bin closed), placed at the mean x of its rows.
+
+    Bins with fewer than min_stones stones give NaN, so a plotted line breaks there instead of
+    joining across the gap.
+    """
+    x = np.asarray(x, dtype=float)
     which = np.digitize(x, edges) - 1
+    which[x == edges[-1]] = len(edges) - 2
     centres, means = [], []
     for k in range(len(edges) - 1):
         m = which == k
         if weight_stone[m].sum() >= min_stones:
-            centres.append((edges[k] + edges[k + 1]) / 2)
+            centres.append(x[m].mean())
             means.append(values[m].mean())
+        else:
+            centres.append((edges[k] + edges[k + 1]) / 2)
+            means.append(np.nan)
     return np.array(centres), np.array(means)
+
+
+def _measure_edges(name: str, lo: float, hi: float, bins: int) -> np.ndarray:
+    """Bin edges: table on its recorded whole numbers, anything else evenly between lo and hi."""
+    if name.startswith("table"):
+        return np.arange(np.floor(lo) - 0.5, np.ceil(hi) + 0.51, 1.0)
+    return np.linspace(lo, hi, bins + 1)
 
 
 def fig_price(p: Prepared, uni: pd.DataFrame) -> str:
@@ -745,7 +899,7 @@ def fig_measurements(p: Prepared) -> str:
             hi = min(max(hi, *(f[1] for f in fences)), v.max())
         pad = 0.03 * (hi - lo)
         shown = (v >= lo - pad) & (v <= hi + pad)
-        bins = np.arange(0.195, 2.6, 0.01) if name == "carat" else 60
+        bins = np.arange(0.195, hi + pad + 0.01, 0.01) if name == "carat" else 60
         ax.hist(v[shown], bins=bins, color=BLUE, edgecolor=SURFACE if name != "carat" else BLUE, linewidth=0.3)
         p1, p99 = np.percentile(v, [1, 99])
         ax.axvspan(p1, p99, color=WASH, zorder=0, lw=0)
@@ -755,7 +909,7 @@ def fig_measurements(p: Prepared) -> str:
                     ax.axvline(edge, color=colour, lw=1.5)
         hidden = int((~shown).sum())
         if hidden:
-            _note(ax, f"{hidden} beyond the axis")
+            ax.set_xlabel(f"{hidden} listings beyond the axis", fontsize=7, color=MUTED)
         ax.set_xlim(lo - pad, hi + pad)
         ax.set_title(name, fontsize=8.5)
         ax.tick_params(labelsize=7)
@@ -799,9 +953,12 @@ def fig_grades(p: Prepared, counts: pd.DataFrame) -> str:
         for q in range(5):
             listings = c[f"Q{q + 1} listings"].to_numpy(float)
             share = listings / listings.sum()
+            sparse = c[f"Q{q + 1} stones"].to_numpy(float) < SPARSE_STONES
             ax.plot(pos, share, color=ORDINAL5[q], marker="o", ms=4, mec=SURFACE, mew=1, label=f"Q{q + 1}")
+            if sparse.any():
+                ax.plot(pos[sparse], share[sparse], lw=0, marker="o", ms=6, mfc=SURFACE, mec=ORDINAL5[q], mew=1.5)
         ax.set_xticks(pos, _grade_labels(c["grade"]), fontsize=7.5)
-        ax.set_title(f"{quality}: share within each carat quintile")
+        ax.set_title(f"{quality}: share by carat quintile")
         if k == 0:
             ax.set_ylabel("share of the quintile's listings")
         if k == 2:
@@ -825,7 +982,7 @@ def fig_price_carat(p: Prepared) -> str:
         ax.set_title(title)
         if "$" in yl:
             ax.yaxis.set_major_formatter(THOUSANDS)
-    axes[0].legend(loc="upper left")
+    axes[0].legend(loc="lower right")
     fig.tight_layout()
     return _save(fig, "fig04_price_carat.png")
 
@@ -853,11 +1010,12 @@ def fig_grade_price(p: Prepared) -> str:
                     pos.append(i + 1)
             ax.plot(pos, med, color=ORDINAL5[q], marker="o", ms=4, mec=SURFACE, mew=1, label=f"Q{q + 1}")
         ax.set_xticks(range(1, len(order) + 1), _grade_labels(order), fontsize=7.5)
-        ax.set_title(f"{quality}: median within carat quintiles")
+        ax.set_title(f"{quality}: median by carat quintile")
     axes[0, 0].set_ylabel("log price (box: quartiles)")
     axes[1, 0].set_ylabel("median log price")
-    axes[1, 2].legend(title="carat quintile", loc="lower right", title_fontsize=7.5, ncol=5, fontsize=7)
-    fig.tight_layout()
+    handles, labels = axes[1, 0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.legend(handles, labels, title="carat quintile", loc="lower center", ncol=5, title_fontsize=7.5)
     return _save(fig, "fig05_grade_price.png")
 
 
@@ -870,21 +1028,23 @@ def fig_volume_depth_table(p: Prepared) -> str:
     for k, (name, v) in enumerate(columns):
         lo, hi = np.percentile(v, [0.5, 99.5])
         m = (v >= lo) & (v <= hi)
+        short = name.split(" (")[0]
+        clipped = f"{name}; {int((~m).sum())} listings beyond the axis"
         ax = axes[0, k]
         _hexbin(ax, v[m], p.y[m], gridsize=50)
-        ax.set_xlabel(name)
-        ax.set_title(f"Log price against {name.split(' (')[0]}")
+        ax.set_xlabel(clipped)
+        ax.set_title(f"Log price against {short}")
         ax = axes[1, k]
-        edges = np.linspace(lo, hi, 25)
+        edges = _measure_edges(short, lo, hi, 24)
         for i, grade in enumerate(GRADE_ORDERS["cut"]):
             g = cut == grade
             centres, means = _binned_means(v[g], p.y[g], edges, p.base["stone"][g])
             ax.plot(centres, means, color=ORDINAL5[i], lw=1.8, label=grade)
-        ax.set_xlabel(name)
-        ax.set_title("Mean log price by cut (bins with 30+ stones)")
+        ax.set_xlabel(clipped)
+        ax.set_title(f"By cut: {short}")
     axes[0, 0].set_ylabel("log price")
     axes[1, 0].set_ylabel("mean log price")
-    axes[1, 2].legend(title="cut", loc="upper right", title_fontsize=7.5, fontsize=7)
+    axes[1, 2].legend(title="cut (bins with 30+ stones)", loc="upper left", bbox_to_anchor=(1.02, 1), title_fontsize=7.5, fontsize=7)
     fig.tight_layout()
     return _save(fig, "fig06_volume_depth_table.png")
 
@@ -922,7 +1082,7 @@ def fig_carat_residuals(p: Prepared, fits: dict) -> str:
     resid = p.y - p.X["R1"] @ fits["R1"]
     edges = np.round(np.arange(0.295, 2.215, 0.01), 3)
     centres, means = _binned_means(p.carat, resid, edges, p.base["stone"])
-    ax.plot(centres, means, color=BLUE, lw=1.2, marker="o", ms=2.5)
+    ax.plot(centres, means, color=BLUE, lw=0, marker="o", ms=3.5, mec=SURFACE, mew=0.6)
     for step in (0.5, 1.0, 1.5, 2.0):
         ax.axvline(step, color=MUTED, lw=0.8)
     ax.axhline(0, color=INK2, lw=0.8)
@@ -952,11 +1112,12 @@ def fig_grade_effects(p: Prepared, results: dict, quintile_slopes: pd.DataFrame,
         position += levels - 1
         line = effects - departures[quality]
         ax = axes[k + 1]
-        ax.plot(range(levels), line, color=ORANGE, lw=2, label="straight line (score)")
-        ax.plot(range(levels), effects, color=BLUE, lw=0, marker="o", ms=5, mec=SURFACE, mew=1, label="one-hot effect (R3)")
+        ax.plot(range(levels), line, color=MUTED, lw=1.5, label="least-squares line through the effects")
+        ax.plot(range(levels), effects, color=(BLUE, ORANGE, AQUA)[k], lw=0, marker="o", ms=5, mec=SURFACE, mew=1, label="one-hot effect (R3)")
         ax.set_xticks(range(levels), _grade_labels(order), fontsize=7.5)
         ax.set_title(f"{quality}: one-hot against a line")
         if k == 0:
+            ax.set_ylabel("effect against the worst grade (log points)")
             ax.legend(loc="upper left", fontsize=7)
     fig.tight_layout()
     return _save(fig, "fig09_grade_effects.png")
@@ -973,32 +1134,34 @@ def fig_depth_table(p: Prepared, fits: dict) -> str:
         c = v - p.centring[measure]
         component = b4[i] * c + b4[j] * c**2
         lo, hi = np.percentile(v, [1, 99])
-        edges = np.linspace(lo, hi, 31)
+        edges = _measure_edges(measure, lo, hi, 30)
         centres, means = _binned_means(v, component + resid, edges, p.base["stone"])
         ax.plot(centres, means, color=BLUE, lw=0, marker="o", ms=4, mec=SURFACE, mew=1, label="binned partial residual")
         grid = np.linspace(lo, hi, 200)
         gc = grid - p.centring[measure]
         ax.plot(grid, b4[i] * gc + b4[j] * gc**2, color=ORANGE, lw=2, label="R4 component")
-        ax.axvspan(p.fixed[f"{measure}_p5"], p.fixed[f"{measure}_p95"], color=WASH, zorder=0, lw=0, label="P5-P95")
-        ax.set_xlabel(f"{measure} (%)")
+        ax.axvspan(p.fixed[f"{measure}_p5"], p.fixed[f"{measure}_p95"], color=WASH, zorder=0, lw=0, label="P5–P95")
+        ax.set_xlabel(f"{measure} (%; bins with 30+ stones)")
         ax.set_title(f"{measure.capitalize()}: component plus residual")
     axes[0].set_ylabel("log points")
-    axes[0].legend(loc="lower center", fontsize=7)
     ax = axes[2]
     v = p.rows["table"].to_numpy(float)
     c = v - p.centring["table"]
     i, j = _component_columns(p, "table")
-    partial = b4[i] * c + b4[j] * c**2 + resid
+    k_interaction = p.columns["R4"].index("table_x_cut")
+    partial = b4[i] * c + b4[j] * c**2 + b4[k_interaction] * p.X["R4"][:, k_interaction] + resid
     lo, hi = np.percentile(v, [1, 99])
-    edges = np.linspace(lo, hi, 21)
+    edges = _measure_edges("table", lo, hi, 20)
     for k, grade in enumerate(GRADE_ORDERS["cut"]):
         g = cut == grade
         centres, means = _binned_means(v[g], partial[g], edges, p.base["stone"][g])
         ax.plot(centres, means, color=ORDINAL5[k], lw=1.8, label=grade)
-    ax.set_xlabel("table (%)")
+    ax.set_xlabel("table (%; bins with 30+ stones)")
     ax.set_title("Table partial residual by cut")
-    ax.legend(title="cut", fontsize=7, title_fontsize=7.5, loc="lower left")
-    fig.tight_layout()
+    ax.legend(title="cut", fontsize=7, title_fontsize=7.5, loc="upper left", bbox_to_anchor=(1.02, 1))
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.05, 0), ncol=3, fontsize=7.5)
     return _save(fig, "fig10_depth_table.png")
 
 
@@ -1013,7 +1176,7 @@ def fig_spread(p: Prepared, fits: dict, duan: pd.DataFrame) -> str:
         resid = target - fitted
         _hexbin(ax, fitted, resid)
         ax.axhline(0, color=INK2, lw=0.8)
-        ax.set_xlabel("fitted value")
+        ax.set_xlabel("fitted price ($)" if name == "L" else "fitted log price")
         ax.set_ylabel(unit)
         ax.set_title(title)
         if name == "L":
@@ -1021,23 +1184,27 @@ def fig_spread(p: Prepared, fits: dict, duan: pd.DataFrame) -> str:
             ax.yaxis.set_major_formatter(THOUSANDS)
         spreads[name] = decile_spread(fitted, resid, p.base["listing"])
     ax = axes[2]
+    ax.axhspan(LOG_SPREAD_BAND[0], LOG_SPREAD_BAND[1], color=WASH, zorder=0, lw=0, label="H5 logs band (2/3 to 3/2)")
+    ax.axhline(DOLLAR_SPREAD_RATIO, color=MUTED, lw=1, label="H5 dollars threshold (3)")
     for name, colour, label in (("L", BLUE, "dollars (L)"), ("R2", ORANGE, "logs (R2)")):
         ax.plot(range(1, 11), spreads[name] / spreads[name][0], color=colour, marker="o", ms=4, mec=SURFACE, mew=1, label=label)
     ax.set_yscale("log")
+    ax.set_yticks([0.5, 1, 2, 3, 6])
     ax.yaxis.set_major_formatter(PLAIN)
     ax.yaxis.set_minor_formatter(NullFormatter())
     ax.set_xticks(range(1, 11))
     ax.set_xlabel("decile of fitted value")
-    ax.set_ylabel("residual SD ÷ bottom decile's")
+    ax.set_ylabel("residual SD relative to decile 1 (log scale)")
     ax.set_title("Spread by fitted decile")
-    ax.legend(loc="upper left")
+    ax.legend(loc="upper left", fontsize=7)
     ax = axes[3]
     d = duan[duan["quintile"] != "all"]
     ax.bar(range(5), d["Duan factor"] - 1, bottom=1, width=0.5, color=BLUE)
+    ax.axhline(1, color=INK2, lw=0.8, label="1: no correction")
     ax.axhline(float(duan.loc[duan["quintile"] == "all", "Duan factor"].iloc[0]), color=ORANGE, lw=1.5, label="all rows")
     ax.set_xticks(range(5), d["quintile"])
     ax.set_xlabel("carat quintile")
-    ax.set_ylabel("mean of exp(R4 residual)")
+    ax.set_ylabel("mean of exp(R4 residual); bars from 1")
     ax.set_title("Duan smearing factor")
     ax.legend(loc="upper left")
     fig.tight_layout()
@@ -1050,7 +1217,7 @@ def fig_shape(p: Prepared, fits: dict, stone_pairs: dict) -> str:
     lw = (np.maximum(r["x"], r["y"]) / np.minimum(r["x"], r["y"])).to_numpy()
     fig, axes = plt.subplots(1, 3, figsize=(11, 3.4))
     ax = axes[0]
-    edges = np.linspace(1.0, np.percentile(lw, 99.5), 26)
+    edges = np.linspace(1.0, np.percentile(lw, 99.5), 13)
     centres, means = _binned_means(lw, resid, edges, p.base["stone"])
     ax.plot(centres, means, color=BLUE, marker="o", ms=4, mec=SURFACE, mew=1)
     ax.axhline(0, color=INK2, lw=0.8)
@@ -1059,24 +1226,26 @@ def fig_shape(p: Prepared, fits: dict, stone_pairs: dict) -> str:
     ax.set_ylabel("mean R4 residual")
     ax.set_title("Residual price against out-of-roundness")
     ax = axes[1]
-    order = np.where(r["x"] > r["y"], "x > y", np.where(r["x"] < r["y"], "x < y", "x = y"))
-    labels = ["x < y", "x = y", "x > y"]
+    order = np.where(r["x"] > r["y"], "x > y", "x ≤ y")
+    labels = ["x ≤ y", "x > y"]
     means = [resid[order == k].mean() for k in labels]
-    ses = [resid[order == k].std(ddof=1) / math.sqrt((order == k).sum()) for k in labels]
-    ax.errorbar(range(3), means, yerr=[2 * s for s in ses], fmt="o", color=BLUE, ms=6, mec=SURFACE, mew=1, ecolor=BLUE, elinewidth=1.5, capsize=0)
+    ax.plot(range(2), means, lw=0, marker="o", color=BLUE, ms=7, mec=SURFACE, mew=1)
     ax.axhline(0, color=INK2, lw=0.8)
-    ax.set_xticks(range(3), [f"{k}\n({(order == k).sum():,})" for k in labels])
-    ax.set_ylabel("mean R4 residual (± 2 SE)")
+    ax.set_xlim(-0.6, 1.6)
+    stones = [p.base["stone"][order == k].sum() for k in labels]
+    ax.set_xticks(range(2), [f"{k}\n{(order == k).sum():,} listings ({w:,.0f} stones)" for k, w in zip(labels, stones)])
+    ax.set_ylabel("mean R4 residual")
     ax.set_title("Residual price by which diameter is larger")
     ax = axes[2]
     gaps, same_cut = stone_pairs["gaps"], stone_pairs["same_cut"]
-    bins = np.linspace(0, np.percentile(gaps, 99), 40)
+    bins = np.arange(0, 0.3001, 0.005)
+    beyond = int((gaps > bins[-1]).sum())
     ax.hist(gaps[same_cut], bins=bins, histtype="step", color=BLUE, lw=2, label="same cut")
     ax.hist(gaps[~same_cut], bins=bins, histtype="step", color=ORANGE, lw=2, label="different cut")
-    ax.set_xlabel("|log-price gap| between two listings of a stone")
+    ax.set_xlabel(f"|log-price gap| between two listings of a stone (0.005 bins; {beyond} pairs beyond 0.3)")
     ax.set_ylabel("pairs")
     ax.set_title("Price differences within a stone")
-    ax.legend(loc="upper right")
+    ax.legend(loc="upper center")
     fig.tight_layout()
     return _save(fig, "fig12_shape_and_listings.png")
 
@@ -1133,11 +1302,11 @@ def _num(value: float, digits: int = 3) -> str:
 def _threshold_text(part: Part) -> str:
     t = part.threshold
     return {
-        "ge": lambda: f"≥ {_num(t, 4)}",
-        "abs_ge": lambda: f"\\|S\\| ≥ {t}",
-        "abs_lt": lambda: f"\\|S\\| < {t}",
-        "band": lambda: f"{_num(t[0])} to {_num(t[1])}",
-        "two": lambda: f"≥ {t[0]} (ruled out < {t[1]})",
+        "ge": lambda: f"≥ {round(t, 4):g}",
+        "abs_ge": lambda: f"\\|S\\| ≥ {t:g}",
+        "abs_lt": lambda: f"\\|S\\| < {t:g}",
+        "band": lambda: f"{t[0]:.3g} to {t[1]:.3g}",
+        "two": lambda: f"≥ {t[0]:g} (ruled out < {t[1]:g})",
     }[part.kind]()
 
 
@@ -1154,8 +1323,9 @@ def write_report(ctx: dict) -> str:
         "",
         "Generated by `venv/bin/python -m src.eda`; do not edit by hand. Guide section 5. The rules — hypotheses, "
         "statistics, thresholds, bootstrap and verdicts — were fixed before this module existed, in "
-        "[eda_hypotheses.md](eda_hypotheses.md), and are applied here unchanged. Every verdict is exploratory: these rows "
-        "also serve model choice, so nothing here is a test and no p-value is computed. Only model-choice rows are read.",
+        "[eda_hypotheses.md](eda_hypotheses.md), and every statistic and verdict here follows them unchanged; section 7 lists "
+        "what changed in the report after its first run. Every verdict is exploratory: these rows also serve model choice, so "
+        "nothing here is a test and no p-value is computed. Only model-choice rows are read.",
         "",
         f"Environment: Python {platform.python_version()}, pandas {pd.__version__}, NumPy {np.__version__}, "
         f"SciPy {scipy.__version__}, statsmodels {statsmodels.__version__}, Matplotlib {matplotlib.__version__}.",
@@ -1182,10 +1352,10 @@ def write_report(ctx: dict) -> str:
         ["Item", "Value"],
         [
             ["Rows", f"model-choice sample, cleaning version main: {len(r):,} listings"],
-            ["Stones (near-duplicate groups)", f"{p.n_stones:,}; {int((np.bincount(p.stone) > 1).sum()):,} listed 2 to {int(p.listings.max())} times, in {int(multi.sum()):,} rows"],
+            ["Stones (`group_id`s)", f"{p.n_stones:,}; {int((np.bincount(p.stone) > 1).sum()):,} listed 2 to {int(p.listings.max())} times, in {int(multi.sum()):,} rows"],
             ["Views", "listing view (each listing weighs 1) and stone view (each listing weighs 1/m, m = its stone's listings)"],
             ["Intervals", f"{DRAWS} bootstrap resamples of stones, `numpy.random.default_rng({BOOTSTRAP_SEED})`, 2.5th-97.5th percentiles; descriptive"],
-            ["Reference fits", "R0-R4 and L as in the rules, section 2"],
+            ["Reference fits", "R0-R5 and L as in the rules, section 2"],
         ],
         "ll",
     )
@@ -1196,15 +1366,23 @@ def write_report(ctx: dict) -> str:
     _figure(lines, ctx["figures"]["price"], "Figure 1. Price and log price")
     lines += _t(
         ["Statistic", "price ($)", "log price"],
-        [[k, _num(uni.loc[k, "price"], 2), _num(uni.loc[k, "log price"], 3)] for k in uni.index],
+        [[k, _num(uni.loc[k, "price"], 2 if k in ("skewness", "excess kurtosis") else 0), _num(uni.loc[k, "log price"], 3)] for k in uni.index],
     )
-    _figure(lines, ctx["figures"]["measurements"], "Figure 2. Size and shape measurements with the extreme-value cut-offs")
-    cc = ctx["common_carats"]
+    gap_low, gap_high = ctx["price_gap"]
     lines += [
-        "Most common carat values: "
-        + ", ".join(f"{c:.2f} ({100 * s:.1f}%)" for c, s in zip(cc["carat"], cc["share"]))
-        + f". Listings of 2 carats or more: {int((p.carat >= 2).sum()):,} ({100 * (p.carat >= 2).mean():.1f}%); "
-        f"3 carats or more: {int((p.carat >= 3).sum()):,}.",
+        f"No listing is priced from ${gap_low:,.0f} to ${gap_high:,.0f} (log price {math.log(gap_low):.2f} to "
+        f"{math.log(gap_high):.2f}), the widest gap between neighbouring prices below $5,000. It shows as a near-empty bin "
+        "in Figure 1 and a pale stripe in Figure 6.",
+        "",
+    ]
+    _figure(lines, ctx["figures"]["measurements"], "Figure 2. Size and shape measurements, with the extreme-value cut-offs on the nine screened columns")
+    cc = ctx["common_carats"]
+    big = {t: (int((p.carat >= t).sum()), len(np.unique(p.stone[p.carat >= t]))) for t in (2, 3)}
+    lines += [
+        "Most common carat values, as shares of listings and of stones: "
+        + ", ".join(f"{c:.2f} ({100 * s:.1f}%, {100 * st:.1f}%)" for c, s, st in zip(cc["carat"], cc["share"], cc["stone share"]))
+        + f". 2 carats or more: {big[2][0]:,} listings of {big[2][1]:,} stones; 3 carats or more: {big[3][0]:,} listings "
+        f"of {big[3][1]:,} stones.",
         "",
         "Extreme-value cut-offs learned on these rows (`fit_extreme_cutoffs()`; saved in "
         "[model_choice_constants.json](model_choice_constants.json)) and the rows they flag:",
@@ -1234,12 +1412,12 @@ def write_report(ctx: dict) -> str:
     ]
     hc = fl["half_carat"]
     lines += [
-        f"Of the six half-carat rows (plan section 10), {len(hc)} are in the model-choice sample"
+        f"Of the six half-carat rows (plan section 10), {len(hc)} {'is' if len(hc) == 1 else 'are'} in the model-choice sample"
         + (": " + "; ".join(f"{i}, carat ÷ estimate {row.carat_to_estimate:.3f}, {'flagged' if row.flagged else 'not flagged'}" for i, row in hc.iterrows()) if len(hc) else "")
         + f". The other {fl['half_carat_elsewhere']} are in other samples.",
         "",
     ]
-    _figure(lines, ctx["figures"]["grades"], "Figure 3. Grade counts, worst to best, and grade shares within carat quintiles")
+    _figure(lines, ctx["figures"]["grades"], "Figure 3. Grade counts, worst to best, and grade shares within carat quintiles (hollow markers: cells under 30 stones)")
     gc = ctx["grade_counts"]
     qedges = [p.fixed[f"carat_q{q}"] for q in (20, 40, 60, 80)]
     lines += [
@@ -1258,9 +1436,9 @@ def write_report(ctx: dict) -> str:
 
     # 5.2
     lines += ["## 3. Two variables at a time (guide 5.2)", ""]
-    _figure(lines, ctx["figures"]["price_carat"], "Figure 4. Price against carat, in dollars and in logs, and price per carat; the orange curve is a LOWESS smooth, a visual aid only")
-    _figure(lines, ctx["figures"]["grade_price"], "Figure 5. Log price by grade: all sizes together (top) and median within carat quintiles (bottom; cells under 30 stones omitted)")
-    _figure(lines, ctx["figures"]["volume_depth_table"], "Figure 6. Log price against log volume, depth and table; below, means by cut grade")
+    _figure(lines, ctx["figures"]["price_carat"], "Figure 4. Price against carat, in dollars and in logs, and price per carat. The orange curve is a LOWESS smooth, a visual aid only; shading counts listings per hexagon on a log scale, each panel scaled to its own maximum")
+    _figure(lines, ctx["figures"]["grade_price"], "Figure 5. Log price by grade: all sizes together (top; whiskers reach 1.5 × IQR and points beyond them are not drawn) and the median by carat quintile (bottom; cells under 30 stones omitted)")
+    _figure(lines, ctx["figures"]["volume_depth_table"], "Figure 6. Log price against log volume, depth and table (shading as in Figure 4), and below, binned mean log price by cut grade")
     _figure(lines, ctx["figures"]["correlations"], "Figure 7. Correlations before and after taking logs")
     logs = ctx["corr_logs"]
     lines += [
@@ -1271,15 +1449,15 @@ def write_report(ctx: dict) -> str:
 
     # 5.3
     lines += ["## 4. Hypotheses (guide 5.3)", ""]
-    _figure(lines, ctx["figures"]["carat_residuals"], "Figure 8. Residuals of R0 and R1 against log carat, and mean R1 residual by 0.01-carat bin near round weights")
+    _figure(lines, ctx["figures"]["carat_residuals"], "Figure 8. H1: residuals of R0 and R1 against log carat (shading as in Figure 4), and the mean R1 residual by 0.01-carat bin around the round weights")
     lines += ["Every statistic, by view (estimate and 95% bootstrap interval):", ""]
     part_rows = []
     lookup = {part.key: part for part in PARTS}
     for row in parts.to_dict("records"):
         part = lookup[row["key"]]
         part_rows.append(
-            [row["hypothesis"], row["part"], part.statistic, row["view"], _num(row["estimate"], 4),
-             f"{_num(row['low'], 4)} to {_num(row['high'], 4)}", _threshold_text(part), row["verdict"]]
+            [row["hypothesis"], row["part"], part.statistic, row["view"], _num(row["estimate"], part.digits),
+             f"{_num(row['low'], part.digits)} to {_num(row['high'], part.digits)}", _threshold_text(part), row["verdict"]]
         )
     lines += _t(["", "Part", "Statistic", "View", "Estimate", "95% interval", "Predicted", "Verdict"], part_rows, "llllrrll")
 
@@ -1294,8 +1472,9 @@ def write_report(ctx: dict) -> str:
     sv = ctx["size_vifs"]
     lines += _t(["Size measure", "VIF"], [[c, _num(v, 1)] for c, v in sv.items()])
 
-    _figure(lines, ctx["figures"]["grade_effects"], "Figure 9. H3: score slopes by carat quintile (listing view), and R3's one-hot grade effects against a straight line")
+    _figure(lines, ctx["figures"]["grade_effects"], "Figure 9. H3: score slopes by carat quintile (listing view), and R3's one-hot grade effects against the least-squares line through them")
     qs = ctx["quintile_slopes"]
+    lines += ["Score slope (log points per grade step) from R5 fitted within each carat quintile, listing view (Figure 9, left):", ""]
     lines += _t(["Quality", *[f"Q{q}" for q in range(1, 6)]], [[q, *[_num(v, 4) for v in qs[q]]] for q in QUALITIES])
     gstar = ctx["results"]["gstar"]
     lines += [
@@ -1304,17 +1483,26 @@ def write_report(ctx: dict) -> str:
         + ".",
         "",
     ]
-    _figure(lines, ctx["figures"]["depth_table"], "Figure 10. H4 and H6: depth and table components of R4 with binned partial residuals, and the table partial residual by cut")
+    _figure(lines, ctx["figures"]["depth_table"], "Figure 10. H4 and H6: depth and table components of R4 with binned partial residuals (table binned on its recorded whole numbers), and the table partial residual by cut, including R4's table × cut term")
+
+    def side(key: str) -> str:
+        return "; ".join(
+            f"{_num(est[v][key], 4)} ({_num(iv[v].loc[key, 'low'], 4)} to {_num(iv[v].loc[key, 'high'], 4)}) in the {v} view" for v in VIEWS
+        )
+
     lines += [
-        "**H4 without the extreme-value rows** (outside the verdict): depth "
-        + f"{_num(est['listing']['h4_depth_no_extremes'], 4)} ({_num(iv['listing'].loc['h4_depth_no_extremes', 'low'], 4)} to {_num(iv['listing'].loc['h4_depth_no_extremes', 'high'], 4)}), "
-        + f"table {_num(est['listing']['h4_table_no_extremes'], 4)} ({_num(iv['listing'].loc['h4_table_no_extremes', 'low'], 4)} to {_num(iv['listing'].loc['h4_table_no_extremes', 'high'], 4)}), listing view.",
+        f"**H4 without the rows the extreme-value screen flags** (outside the verdict): depth {side('h4_depth_no_extremes')}; "
+        f"table {side('h4_table_no_extremes')}.",
         "",
     ]
-    _figure(lines, ctx["figures"]["spread"], "Figure 11. H5: residuals against fitted values in dollars and in logs, residual spread by fitted decile, and Duan's smearing factor by carat quintile")
+    _figure(lines, ctx["figures"]["spread"], "Figure 11. H5: residuals against fitted values in dollars and in logs (shading as in Figure 4), residual spread by fitted decile relative to decile 1 (log scale), and Duan's smearing factor by carat quintile")
     duan = ctx["duan"]
     lines += _t(["Carat quintile", "Listings", "Duan factor (R4)"], [[d["quintile"], f"{d['listings']:,}", _num(d["Duan factor"], 4)] for d in duan.to_dict("records")])
-    _figure(lines, ctx["figures"]["shape"], "Figure 12. H7 and H8: R4 residual against lw_ratio and by which diameter is larger, and log-price gaps between listings of the same stone")
+    _figure(lines, ctx["figures"]["shape"], "Figure 12. H7 and H8: mean R4 residual against lw_ratio and by which diameter is larger (S_b's interval is in the table above), and log-price gaps between listings of the same stone")
+    lines += [
+        f"**H7 S_a with `lw_ratio` not winsorised** (outside the verdict): {side('h7_roundness_raw')}.",
+        "",
+    ]
     sp = ctx["stone_pairs"]["pairs"]
     lines += [
         "**H8 detail.** Log-price gaps between two listings of the same stone (each pair once):",
@@ -1328,18 +1516,92 @@ def write_report(ctx: dict) -> str:
         ],
     )
     se = ctx["se_ratios"]
-    lines += ["Cluster-robust (by stone) over HC3 standard errors for R4's coefficients (outside the verdict):", ""]
-    lines += _t(["Column", "Coefficient", "Cluster SE", "HC3 SE", "Ratio"], [[f"`{c}`", _num(s["coefficient"], 4), _num(s["cluster SE"], 5), _num(s["HC3 SE"], 5), _num(s["ratio"], 3)] for c, s in se.to_dict("index").items()])
+    lines += [
+        "Cluster-robust (by stone) over HC3 standard errors for R4's coefficients (outside the verdict; the coefficients and "
+        "standard errors themselves are in `outputs/eda/se_ratios.csv`):",
+        "",
+    ]
+    lines += _t(["Column", "Ratio"], [[f"`{c}`", _num(s["ratio"], 3)] for c, s in se.to_dict("index").items()])
 
     lines += ["## 5. What the verdicts feed", "", "Fixed with the rules: the exploration adopts nothing, so each verdict informs the step named here.", ""]
     rows_next = [[row["hypothesis"], row["verdict"], NEXT[row["hypothesis"].split("-")[0]]] for row in final.to_dict("records")]
     lines += _t(["", "Verdict", "Next"], rows_next, "lll")
 
-    lines += ["## 6. Deviations from the rules", ""]
-    lines += [f"- {d}" for d in DEVIATIONS] if DEVIATIONS else ["None: every statistic and verdict follows [eda_hypotheses.md](eda_hypotheses.md) as committed."]
+    tiers, treatments, ceiling = ctx["listing_tiers"], ctx["copy_treatments"], ctx["price_ceiling"]
+    better, differs = tiers["better_cut"]
+    lines += [
+        "## 6. Post-hoc observations",
+        "",
+        "Added after the first run to describe two patterns the figures showed. They are descriptive, carry no verdict, "
+        "and change no rule or term; the price tiers and carat bands below were chosen after seeing the data. Any change "
+        "they lead to goes in DECISIONS.md (plan section 9).",
+        "",
+        f"**Repeat listings are copies priced at fixed ratios.** Of the {tiers['pairs']:,} stones listed exactly twice, "
+        f"{tiers['ties']} have two equal prices and {tiers['same_order']} have x and y in the same order in both listings. "
+        f"For the other {tiers['usable']:,}, whose listings record x and y the other way round, the ratio of the dearer "
+        "price to the cheaper one, by the cheaper listing's price:",
+        "",
+    ]
+    lines += _t(
+        ["Cheaper listing", "Size", "Stones", "Median ratio", "Ratio, 5th–95th percentile", "Dearer has x > y", "Cut differs", "Dearer has the better cut"],
+        [
+            [r["cheaper listing's price"], r["size"], f"{r['stones']:,}", _num(r["median ratio"], 4),
+             f"{_num(r['ratio P5'], 4)} to {_num(r['ratio P95'], 4)}", f"{100 * r['dearer has x > y']:.0f}%",
+             f"{100 * r['cut differs']:.0f}%", "–" if math.isnan(r["dearer has the better cut"]) else f"{100 * r['dearer has the better cut']:.0f}%"]
+            for r in tiers["table"].to_dict("records")
+        ],
+        "llrrrrrr",
+    )
+    lines += [
+        "Within a tier the ratio barely varies, so the second listing looks like a copy of the first with its price "
+        "multiplied by a fixed factor rather than an independent price. The dearer copy is usually the one recorded with "
+        "x larger than y, though not in every tier, and where the two cut grades differ it carries the better grade in "
+        f"{better:,} of {differs:,} stones. Post hoc, this likely accounts for the large x > y coefficient in H7's listing "
+        "view; it does not change H7's verdict. Repeat listings move other statistics too, and the stone view, which keeps "
+        "both copies at half weight, does not remove them. Listing-view point estimates under four ways of treating the "
+        "copies:",
+        "",
+    ]
+    lines += _t(
+        ["Rows used", "Listings", "H1 S2", "H3a-cut S", "H3b-cut S", "H7 S_a", "H7 S_b"],
+        [
+            [r["rows"], f"{r['listings']:,}", _num(r["h1_bend"], 4), _num(r["h3a_cut"], 4), _num(r["h3b_cut"], 4),
+             _num(r["h7_roundness"], 4), _num(r["h7_order"], 4)]
+            for r in treatments.to_dict("records")
+        ],
+        "lrrrrrr",
+    )
+    density = ", ".join(f"{count}" for _, count in ceiling["density"])
+    at_max = "one listing is" if ceiling["at_max"] == 1 else f"{ceiling['at_max']} listings are"
+    lines += [
+        "**Prices end at the data's maximum.** By carat band:",
+        "",
+    ]
+    lines += _t(
+        ["Carat", "Listings", "Priced $15,000 or more", "Max price ($)", "Mean R0 residual", "Mean R4 residual"],
+        [
+            [r["carat band"], f"{r['listings']:,}", f"{100 * r['share priced $15,000 or more']:.1f}%", _num(r["max price"], 0),
+             _num(r["mean R0 residual"], 3), _num(r["mean R4 residual"], 3)]
+            for r in ceiling["table"].to_dict("records")
+        ],
+    )
+    lines += [
+        f"Listings of 1.5 carats or more number {density} in successive $500 bands from $12,000 upward. They barely thin "
+        f"out towards the top, then stop at ${ceiling['max']:,.0f}; {at_max} priced exactly there. If the source left "
+        "out dearer stones, a large stone appears only when it is priced below that, which would explain why residuals "
+        "fall with carat at the top (Figure 8). Grade composition among large stones, or genuine curvature in carat, could "
+        f"contribute too; the {ceiling['very_large']} listings of 2.5 carats or more are too few to tell these apart. Fits "
+        "for the largest stones may be biased, so their errors need reporting on their own.",
+        "",
+        "## 7. Changes after the first run",
+        "",
+        "No statistic or verdict changed. What changed in the report, each with its reason:",
+        "",
+    ]
+    lines += [f"- {d}" for d in DEVIATIONS]
     lines += [
         "",
-        "## 7. Files",
+        "## 8. Files",
         "",
         f"- Figures: `reports/figures/eda/` ({len(ctx['figures'])} PNG files).",
         "- Constants learned on these rows: [model_choice_constants.json](model_choice_constants.json).",
@@ -1354,7 +1616,8 @@ def write_constants(p: Prepared) -> dict:
         "source": f"model-choice sample, cleaning version main, {len(p.rows)} rows; written by src/eda.py",
         "extreme_cutoffs": {c: {k: float(co.loc[c, k]) for k in co.columns} for c in co.index},
         "carat_quintile_edges": [p.fixed[f"carat_q{q}"] for q in (20, 40, 60, 80)],
-        "price_decile_edges": [float(np.exp(np.percentile(p.y, q))) for q in range(10, 100, 10)],
+        "price_decile_edges": [float(np.percentile(p.price, q)) for q in range(10, 100, 10)],
+        "price_decile_rule": "decile 1 is price <= edge 1; decile k is edge k-1 < price <= edge k; decile 10 is price > edge 9",
         "fixed_points": p.fixed,
     }
 
@@ -1419,6 +1682,8 @@ def main() -> None:
         "p": p, "parts": parts, "final": final, "results": results, "univariate": uni, "common_carats": common_carats(p),
         "flags": flags, "grade_counts": counts, "corr_logs": corr_logs, "term_vifs": term_vifs(p), "size_vifs": size_vifs(p),
         "quintile_slopes": quintile_slopes, "duan": duan, "stone_pairs": stone_pairs, "se_ratios": se_ratios(p), "figures": figures,
+        "listing_tiers": repeat_listing_tiers(p), "copy_treatments": copy_treatments(p, results),
+        "price_ceiling": price_ceiling(p, fits), "price_gap": largest_price_gap(p),
     }
     EDA_REPORT.write_text(write_report(ctx), encoding="utf-8", newline="\n")
     EDA_CONSTANTS.write_text(json.dumps(write_constants(p), indent=2) + "\n", encoding="utf-8", newline="\n")
