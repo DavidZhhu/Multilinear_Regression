@@ -10,7 +10,7 @@ Environment: Python 3.11.18, pandas 3.1.1, NumPy 2.4.6.
 - **Price bands:** 10 bands of about equal row counts by each group's mean log price, ties by `group_id`. With the rows numbered 0 to N − 1 in that order, a group starting at row s with n rows joins band ⌊10(2s + n)/(2N)⌋, the band holding the midpoint of its rows (for an even n, its upper middle row). Used for splitting only, not saved.
 - **Order and cuts:** within a band, groups in the order of SHA-256(`<salt>|<group_id>`), cut at the group boundaries nearest each cumulative share (lower boundary on a tie).
 - **Shares:** model choice 35%, significance 35%, test 30% of every band's rows.
-- **Folds:** 5 folds in each of 10 repeats inside the model-choice sample, by the same allocator and bands, 20% of each band's model-choice rows per fold. Nested-CV inner folds (guide section 11) will come from the same allocator applied to each outer training set: five folds cut at 20%, 40%, 60% and 80%, salted by repeat and outer fold (`inner_folds()`).
+- **Folds:** 5 folds in each of 10 repeats inside the model-choice sample, by the same allocator and bands, 20% of each band's model-choice rows per fold. Nested CV applies the same allocator to each outer training set: five inner folds cut at 20%, 40%, 60% and 80%, salted by repeat and outer fold (`inner_folds()`). Run `venv/bin/python -m src.validation` to verify the inner folds.
 
 Seeds and salts (`RANDOM_SEED` = 42 in `src/config.py`):
 

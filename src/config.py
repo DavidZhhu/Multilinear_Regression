@@ -1,4 +1,5 @@
 """Project paths and random seeds shared by every module (spec section 2.3)."""
+from math import inf
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +31,7 @@ SPLIT_REPORT = REPORTS_DIR / "sample_split.md"
 # Base seed for every split, CV repeat and bootstrap. Derive per-repeat seeds from it
 # (e.g. RANDOM_SEED + repeat) and record any other seed in DECISIONS.md.
 RANDOM_SEED = 42
+CARAT_BANDS = (0.0, 1.0, 1.5, 2.0, 2.5, inf)
 
 # Written by `venv/bin/python -m src.eda` (guide section 5). The report, its figures and the
 # constants learned on the model-choice sample are committed; the working tables are not.
@@ -40,3 +42,13 @@ EDA_REPORT = REPORTS_DIR / "eda.md"
 EDA_FIGURES = REPORTS_DIR / "figures" / "eda"
 EDA_CONSTANTS = REPORTS_DIR / "model_choice_constants.json"
 EDA_OUTPUTS = OUTPUTS_DIR / "eda"
+
+CARAT_BASELINE_REPORT = REPORTS_DIR / "carat_baseline.md"
+BENCHMARK_REPORT = REPORTS_DIR / "ols_benchmarks.md"
+BENCHMARK_OUTPUTS = OUTPUTS_DIR / "benchmarks"
+SELECTION_REPORT = REPORTS_DIR / "ols_selection.md"
+SELECTION_SPECS = REPORTS_DIR / "ols_selection_specs.json"
+SELECTION_OUTPUTS = OUTPUTS_DIR / "selection"
+DIAGNOSTICS_REPORT = REPORTS_DIR / "ols_diagnostics.md"
+DIAGNOSTICS_FIGURES = REPORTS_DIR / "figures" / "diagnostics"
+DIAGNOSTICS_OUTPUTS = OUTPUTS_DIR / "diagnostics"

@@ -36,6 +36,7 @@ from statsmodels.nonparametric.smoothers_lowess import lowess  # noqa: E402
 
 from src.clean import CARAT_PER_MM3, EXTREME_COLUMNS, FLAGS, fit_extreme_cutoffs, flag_extremes  # noqa: E402
 from src.config import (  # noqa: E402
+    CARAT_BANDS,
     EDA_CONSTANTS,
     EDA_FIGURES,
     EDA_HYPOTHESES,
@@ -689,7 +690,6 @@ def se_ratios(p: Prepared) -> pd.DataFrame:
 
 # Post hoc: chosen after the first run, to describe patterns the figures showed (no verdicts).
 PRICE_TIERS = (0, 900, 2_300, 10_000, math.inf)  # by the cheaper listing's price
-CARAT_BANDS = (0.0, 1.0, 1.5, 2.0, 2.5, math.inf)
 
 
 def _band(left: float, right: float, money: bool = False) -> str:

@@ -26,3 +26,17 @@ Spec section 2.3 requires a record of every modelling decision made after lookin
 - **Evidence:** reports/eda.md section 6 and Figure 8 (post hoc, descriptive). Listings of 1.5 carats or more barely thin out up to $18,823 and then stop. The mean R4 residual is −0.041 at 2–2.5 carats and −0.354 at 2.5 carats or more (44 listings). Truncation by the source is the likeliest explanation, but grade composition among large stones or curvature in carat could contribute.
 - **Alternatives considered:** A truncated-regression sensitivity version at log(18,823), which relies on normal errors and the chosen carat terms. Restricting estimation to smaller stones, which changes the population and must use carat, never price, or it adds truncation of its own.
 - **Seeds and data:** Model-choice sample, cleaning version main (18,864 rows); no randomness.
+
+### 2026-12-07 · Admit the three planned score variants to selection
+
+- **Decision.** Admit cubic log carat, the grouped carat-step indicators, and clarity × color to the Section 9 score-model pool, in their predeclared order. Carry the AIC and BIC formulas forward as candidates for diagnostics and stability checks.
+- **Evidence.** The [Section 9 selection report](reports/ols_selection.md) shows that each variant cleared the corrected standard-error rule. On their final comparisons, the mean log RMSE gains were 0.006883, 0.002623, and 0.004001, respectively, and dollar RMSE and MAE improved in each comparison. The score searches retained 19 terms for AIC and 18 for BIC.
+- **Alternatives considered.** The original score specification and the one-hot benchmark remain in the validation comparison. The predeclared checks support expanding the score search pool.
+- **Seeds and data.** Main model-choice sample (18,864 listings), 50 committed grouped folds and grouped inner folds derived from seed 42.
+
+### 2026-12-07 · Keep the Cook screen as an influence sensitivity
+
+- **Decision.** Carry the Section 9 formulas and main cleaning policy forward. Keep Cook-based exclusion as a sensitivity, and interpret log carat and log volume jointly when discussing coefficient stability.
+- **Evidence.** Log carat and log volume correlate at 0.99939. Removing the high-Cook listings from training increased mean validation RMSE for every candidate and raised BIC score OLS RMSE from USD 668.31 to USD 678.89. The dollar-price BIC sensitivity reached USD 796.65 overall. [Section 10 diagnostics](reports/ols_diagnostics.md)
+- **Alternatives considered.** The matched comparisons include training-only Cook exclusions and direct dollar-price OLS with the BIC formula. The log-price primary fits had lower overall RMSE.
+- **Seeds and data.** Main model-choice sample (18,864 listings) and the 50 committed grouped folds, base seed 42.

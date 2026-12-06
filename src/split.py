@@ -296,9 +296,9 @@ def split_report(flagged, samples, folds, units, bands, tables, file_hashes) -> 
         f"- **Shares:** model choice {SAMPLE_SHARES['model_choice']}%, significance {SAMPLE_SHARES['significance']}%, "
         f"test {SAMPLE_SHARES['test']}% of every band's rows.",
         f"- **Folds:** {N_FOLDS} folds in each of {N_REPEATS} repeats inside the model-choice sample, by the same "
-        "allocator and bands, 20% of each band's model-choice rows per fold. Nested-CV inner folds (guide section 11) "
-        "will come from the same allocator applied to each outer training set: five folds cut at 20%, 40%, 60% and "
-        "80%, salted by repeat and outer fold (`inner_folds()`).",
+        "allocator and bands, 20% of each band's model-choice rows per fold. Nested CV applies the same "
+        "allocator to each outer training set: five inner folds cut at 20%, 40%, 60% and 80%, salted by repeat "
+        "and outer fold (`inner_folds()`). Run `venv/bin/python -m src.validation` to verify the inner folds.",
         "",
         "Seeds and salts (`RANDOM_SEED` = 42 in `src/config.py`):",
         "",
